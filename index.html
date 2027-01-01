@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atlas of Watched Streets — Surveillance Camera Map (fictional city)</title>
+<style>
+  :root{
+    --paper:#efe5cd; --paper2:#e7dab9; --ink:#1e2b33; --ink-soft:#43545c;
+    --rust:#b5502a; --amber:#d9932c; --teal:#0e6e63; --teal-bright:#12947f;
+    --rule:#8a7a55; --card:#f7efdb;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; color:var(--ink);
+    font-family:Georgia,"Times New Roman",serif;
+    background:
+      radial-gradient(1100px 600px at 15% -5%, #f6edd4 0%, transparent 60%),
+      radial-gradient(900px 700px at 105% 110%, #e2d2ab 0%, transparent 55%),
+      var(--paper);
+    min-height:100vh;
+  }
+  /* faint paper grain + atlas graticule */
+  body::before{
+    content:""; position:fixed; inset:0; pointer-events:none; opacity:.5;
+    background:
+      repeating-linear-gradient(0deg, transparent 0 79px, rgba(138,122,85,.14) 79px 80px),
+      repeating-linear-gradient(90deg, transparent 0 79px, rgba(138,122,85,.14) 79px 80px);
+  }
+  .wrap{max-width:1280px;margin:0 auto;padding:26px 22px 40px;position:relative}
+  header{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;flex-wrap:wrap;
+    border-bottom:3px double var(--ink);padding-bottom:14px}
+  .plate{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;letter-spacing:.28em;
+    text-transform:uppercase;color:var(--rust)}
+  h1{margin:4px 0 2px;font-size:clamp(30px,4.6vw,52px);line-height:1.02;font-weight:600;letter-spacing:.01em}
+  h1 em{font-style:italic;color:var(--teal)}
+  .sub{color:var(--ink-soft);font-style:italic;font-size:15.5px;max-width:640px}
+  .coords{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;text-align:right;
+    color:var(--ink-soft);line-height:1.7;letter-spacing:.06em}
+  .coords b{color:var(--ink)}
+  .synthetic{display:inline-block;margin-top:6px;border:1.5px solid var(--rust);color:var(--rust);
+    padding:2px 9px;border-radius:2px;font-weight:700;letter-spacing:.14em;transform:rotate(-1.2deg)}
+
+  main{display:grid;grid-template-columns:minmax(0,1fr) 348px;gap:22px;margin-top:22px;align-items:start}
+  @media(max-width:980px){main{grid-template-columns:1fr}}
+
+  .map-plate{background:var(--card);border:1.5px solid var(--ink);outline:1px solid var(--rule);
+    outline-offset:5px;padding:14px 14px 10px;box-shadow:0 18px 40px rgba(60,45,15,.22)}
+  .map-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;
+    font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;letter-spacing:.18em;text-transform:uppercase}
+  .map-head .city{font-size:13px;color:var(--ink)}
+  #readout{color:var(--rust);min-height:1em}
+  .canvas-box{position:relative;margin-top:10px}
+  canvas#map{width:100%;height:auto;display:block;cursor:crosshair;border:1px solid var(--rule);background:#f3ead2}
+  .compass{position:absolute;top:10px;right:12px;width:58px;height:58px;pointer-events:none;opacity:.92}
+  .scalebar{display:flex;align-items:center;gap:10px;margin-top:9px;
+    font-family:ui-monospace,Menlo,Consolas,monospace;font-size:10.5px;color:var(--ink-soft)}
+  .scalebar .bar{display:flex;height:7px;border:1px solid var(--ink)}
+  .scalebar .bar i{width:44px;display:block}
+  .scalebar .bar i:nth-child(odd){background:var(--ink)}
+  .legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:10px;padding-top:10px;
+    border-top:1px solid var(--rule);font-size:13px;color:var(--ink-soft)}
+  .legend span{display:inline-flex;align-items:center;gap:7px}
+  .sw{width:22px;height:0;border-top:4px solid var(--teal);border-radius:2px}
+  .sw.dash{border-top:3px dashed var(--rust)}
+  .sw.block{height:12px;width:16px;background:#33424c;border:none}
+  .sw.cone{height:12px;width:18px;border:none;background:linear-gradient(90deg,rgba(217,147,44,.75),rgba(217,147,44,.08));
+    clip-path:polygon(0 50%,100% 0,100% 100%)}
+  .sw.wash{height:12px;width:16px;border:none;background:rgba(181,80,42,.45)}
+  .hint{font-style:italic;font-size:13px;color:var(--ink-soft);margin-top:8px}
+
+  aside{display:flex;flex-direction:column;gap:16px}
+  .panel{background:var(--card);border:1.5px solid var(--ink);padding:16px 18px;
+    box-shadow:5px 5px 0 rgba(30,43,51,.16)}
+  .panel h2{margin:0 0 4px;font-size:13px;letter-spacing:.24em;text-transform:uppercase;
+    font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700}
+  .panel h2::after{content:"";display:block;border-bottom:1px solid var(--rule);margin-top:8px}
+  .weight-row{display:flex;align-items:baseline;justify-content:space-between;margin-top:12px}
+  #weightVal{font-size:40px;line-height:1;color:var(--teal)}
+  #weightLabel{font-style:italic;color:var(--rust);font-size:16px}
+  input[type=range]{width:100%;accent-color:var(--teal);height:28px;cursor:pointer}
+  .ticks{display:flex;justify-content:space-between;font-family:ui-monospace,monospace;
+    font-size:10px;color:var(--ink-soft);letter-spacing:.08em}
+  .formula{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;background:#efe3c6;
+    border:1px dashed var(--rule);padding:8px 10px;margin-top:12px;text-align:center}
+  .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+  button{font-family:inherit;font-size:14px;background:var(--ink);color:var(--paper);
+    border:1.5px solid var(--ink);padding:8px 13px;cursor:pointer;border-radius:2px}
+  button:hover{background:var(--teal);border-color:var(--teal)}
+  button.ghost{background:transparent;color:var(--ink)}
+  button.ghost:hover{background:var(--paper2)}
+  .toggles{display:flex;flex-direction:column;gap:7px;margin-top:12px;font-size:14.5px}
+  .toggles label{display:flex;gap:9px;align-items:center;cursor:pointer}
+  .toggles input{accent-color:var(--rust);width:16px;height:16px}
+
+  .verdict{display:flex;gap:12px;margin-top:14px}
+  .verdict .big{flex:1;text-align:center;border:1.5px solid var(--ink);padding:10px 4px;background:#fbf5e3}
+  .verdict .num{font-size:30px;line-height:1.05}
+  .verdict .cap{font-family:ui-monospace,monospace;font-size:10px;letter-spacing:.16em;
+    text-transform:uppercase;color:var(--ink-soft)}
+  .num.good{color:var(--teal)} .num.cost{color:var(--rust)}
+  table{width:100%;border-collapse:collapse;margin-top:14px;font-size:14.5px}
+  th,td{padding:6px 4px;text-align:right;border-bottom:1px dotted var(--rule)}
+  th:first-child,td:first-child{text-align:left;color:var(--ink-soft)}
+  th{font-family:ui-monospace,monospace;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase}
+  th.s{color:var(--rust)} th.p{color:var(--teal)}
+  td{font-variant-numeric:tabular-nums}
+  canvas#pareto{width:100%;height:auto;display:block;margin-top:8px}
+  .note{font-size:13.5px;line-height:1.55;color:var(--ink-soft)}
+  .note b{color:var(--ink)}
+  footer{margin-top:26px;border-top:3px double var(--ink);padding-top:12px;
+    display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;
+    font-size:13px;color:var(--ink-soft);font-style:italic}
+  footer .mono{font-family:ui-monospace,monospace;font-style:normal;font-size:11px;letter-spacing:.1em}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="plate">Plate № 01 · Route Privacy · Dijkstra Survey</div>
+      <h1>Atlas of <em>Watched</em> Streets</h1>
+      <div class="sub">How much extra distance buys how much less exposure? A shortest
+        route and a privacy-weighted route, drawn across one invented city.</div>
+    </div>
+    <div class="coords">
+      GRID REF <b>A–AB × 1–20</b><br>
+      SURVEY <b id="seedLabel">SEED 15</b> · 14 CAMERAS<br>
+      <span class="synthetic">FICTIONAL CITY · SYNTHETIC DATA ONLY</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="map-plate" aria-label="Map of the fictional grid city">
+      <div class="map-head">
+        <span class="city" id="cityName">Fictional Grid City</span>
+        <span id="readout">hover the map for a grid reference</span>
+      </div>
+      <div class="canvas-box">
+        <canvas id="map" width="1120" height="800"></canvas>
+        <svg class="compass" viewBox="0 0 100 100" aria-hidden="true">
+          <circle cx="50" cy="50" r="46" fill="rgba(247,239,219,.85)" stroke="#1e2b33"/>
+          <circle cx="50" cy="50" r="38" fill="none" stroke="#8a7a55" stroke-dasharray="2 3"/>
+          <polygon points="50,6 57,50 50,44 43,50" fill="#b5502a"/>
+          <polygon points="50,94 57,50 50,56 43,50" fill="#1e2b33"/>
+          <polygon points="6,50 50,43 44,50 50,57" fill="#43545c"/>
+          <polygon points="94,50 50,43 56,50 50,57" fill="#43545c"/>
+          <text x="50" y="20" text-anchor="middle" font-family="Georgia" font-size="13" fill="#1e2b33">N</text>
+        </svg>
+      </div>
+      <div class="scalebar">
+        <span>0</span><span class="bar"><i></i><i></i><i></i><i></i></span><span>4 cells</span>
+        <span style="margin-left:auto" id="coverage">—</span>
+      </div>
+      <div class="legend">
+        <span><i class="sw"></i> private route</span>
+        <span><i class="sw dash"></i> shortest route</span>
+        <span><i class="sw cone"></i> camera view cone</span>
+        <span><i class="sw wash"></i> exposure wash</span>
+        <span><i class="sw block"></i> building block</span>
+      </div>
+      <div class="hint">Click any street to move <b>Start</b>, click again to move <b>Goal</b> — routes redraw instantly.</div>
+    </section>
+
+    <aside>
+      <section class="panel">
+        <h2>Privacy weight λ</h2>
+        <div class="weight-row">
+          <span id="weightVal">2.5</span>
+          <span id="weightLabel">balanced — privacy-leaning</span>
+        </div>
+        <input id="weight" type="range" min="0" max="10" step="0.1" value="2.5"
+               aria-label="Privacy weight lambda">
+        <div class="ticks"><span>0 · FASTEST</span><span>2.5</span><span>5</span><span>10 · GHOST</span></div>
+        <div class="formula">cost(cell) = step length + λ × exposure(cell)</div>
+        <div class="btns">
+          <button id="newCity">↻ New fictional city</button>
+          <button id="randomRoute" class="ghost">⚄ Random route</button>
+          <button id="replay" class="ghost">▶ Replay drawing</button>
+        </div>
+        <div class="toggles">
+          <label><input type="checkbox" id="showWash" checked> Exposure wash (heatmap)</label>
+          <label><input type="checkbox" id="showCones" checked> Camera view cones</label>
+          <label><input type="checkbox" id="showNames" checked> Street names</label>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>The trade, measured</h2>
+        <div class="verdict">
+          <div class="big"><div class="num good" id="vExposure">—</div>
+            <div class="cap">less exposure</div></div>
+          <div class="big"><div class="num cost" id="vDetour">—</div>
+            <div class="cap">extra distance</div></div>
+        </div>
+        <table aria-label="Shortest versus private route">
+          <tr><th>Measure</th><th class="s">Shortest</th><th class="p">Private</th></tr>
+          <tr><td>Length (cells)</td><td id="sLen">—</td><td id="pLen">—</td></tr>
+          <tr><td>Total exposure</td><td id="sExp">—</td><td id="pExp">—</td></tr>
+          <tr><td>Mean exposure / cell</td><td id="sMean">—</td><td id="pMean">—</td></tr>
+          <tr><td>Exposed cells walked</td><td id="sCells">—</td><td id="pCells">—</td></tr>
+          <tr><td>Peak exposure</td><td id="sPeak">—</td><td id="pPeak">—</td></tr>
+        </table>
+      </section>
+
+      <section class="panel">
+        <h2>Tradeoff curve</h2>
+        <canvas id="pareto" width="620" height="340"></canvas>
+        <p class="note">Each dot is one λ. The curve bends: the first detours buy the
+          most privacy, then returns diminish — exactly what the 500-route
+          Python benchmark in the README measures.</p>
+      </section>
+
+      <section class="panel">
+        <h2>Surveyor's note</h2>
+        <p class="note"><b>Defensive &amp; synthetic only.</b> This city, its buildings and its
+          14 cameras are generated from a seed in your browser. No real camera
+          locations, no real places, nothing scraped. It exists to study the
+          privacy/distance tradeoff — and to argue for designing streets and
+          systems that collect less in the first place.</p>
+      </section>
+    </aside>
+  </main>
+
+  <footer>
+    <span>Drawn by Dijkstra over an 8-connected grid graph; buildings block sight-lines.</span>
+    <span class="mono">SURVEILLANCE-CAMERA-MAP · PYTHON CORE + THIS PLATE</span>
+  </footer>
+</div>
+
+<script>
+"use strict";
+/* Same model as surveillance_map/core.py, re-implemented for the browser:
+   seeded fictional city -> per-cell exposure -> Dijkstra with
+   cost = step + lambda * exposure. */
+const W = 28, H = 20, CELL = 40;
+const canvas = document.getElementById("map"), ctx = canvas.getContext("2d");
+const STREET_NAMES = ["Lantern Row","Cartographer's Lane","Quiet Steps","Meridian Walk",
+  "Paper Street","Low Sun Alley","Archive Row","Unwatched Way","Compass Court","Inkwell Lane"];
+
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;
+  let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;
+  return((t^t>>>14)>>>0)/4294967296;};}
+
+let seed = 15, city = null, exposure = null;
+let start = null, goal = null, clickSetsStart = true;
+let shortest = null, priv = null, animStart = 0;
+
+function generateCity(seed){
+  const rng = mulberry32(seed);
+  const buildings = new Set(), key = (x,y)=>x+","+y;
+  const target = Math.floor(W*H*0.22); let attempts = 0;
+  while(buildings.size < target && attempts < target*30){
+    attempts++;
+    const bw = 1+Math.floor(rng()*3), bh = 1+Math.floor(rng()*3);
+    const bx = Math.floor(rng()*(W-bw+1)), by = Math.floor(rng()*(H-bh+1));
+    const block = [];
+    for(let i=0;i<bw;i++) for(let j=0;j<bh;j++) block.push([bx+i,by+j]);
+    let clash = false;
+    for(const [x,y] of block) for(let dx=-1;dx<=1;dx++) for(let dy=-1;dy<=1;dy++)
+      if(buildings.has(key(x+dx,y+dy))) clash = true;
+    if(!clash) block.forEach(([x,y])=>buildings.add(key(x,y)));
+  }
+  const streets = [];
+  for(let y=0;y<H;y++) for(let x=0;x<W;x++)
+    if(!buildings.has(key(x,y))) streets.push([x,y]);
+  for(let i=streets.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));
+    [streets[i],streets[j]]=[streets[j],streets[i]];}
+  const dirs=[0,45,90,135,180,225,270,315], fovs=[55,70,90], ranges=[5,6.5,8];
+  const cameras = streets.slice(0,14).map(([x,y])=>({x,y,
+    dir:dirs[Math.floor(rng()*8)], fov:fovs[Math.floor(rng()*3)],
+    range:ranges[Math.floor(rng()*3)]}));
+  return {buildings, cameras, streets, key};
+}
+
+function losClear(x0,y0,x1,y1){
+  const steps = Math.max(Math.abs(x1-x0),Math.abs(y1-y0))*2;
+  if(!steps) return true;
+  for(let i=1;i<steps;i++){const t=i/steps;
+    const cx=Math.round(x0+(x1-x0)*t), cy=Math.round(y0+(y1-y0)*t);
+    if((cx!==x0||cy!==y0)&&(cx!==x1||cy!==y1)&&city.buildings.has(city.key(cx,cy))) return false;}
+  return true;
+}
+function cameraSees(cam,x,y){
+  const dx=x-cam.x, dy=y-cam.y, dist=Math.hypot(dx,dy);
+  if(dist>cam.range) return 0;
+  if(dist===0) return 1;
+  const heading=(Math.atan2(dy,dx)*180/Math.PI+360)%360;
+  let off=Math.abs((heading-cam.dir+540)%360-180);
+  if(off>cam.fov/2) return 0;
+  if(!losClear(cam.x,cam.y,x,y)) return 0;
+  return (1-dist/(cam.range+1))*(0.55+0.45*Math.cos(off*Math.PI/180));
+}
+function computeExposure(){
+  exposure = Array.from({length:H},()=>new Array(W).fill(0));
+  for(const cam of city.cameras){
+    const r=Math.ceil(cam.range);
+    for(let y=Math.max(0,cam.y-r);y<=Math.min(H-1,cam.y+r);y++)
+      for(let x=Math.max(0,cam.x-r);x<=Math.min(W-1,cam.x+r);x++)
+        if(!city.buildings.has(city.key(x,y))) exposure[y][x]+=cameraSees(cam,x,y);
+  }
+}
+
+function findRoute(s,g,lambda){
+  const pass=(x,y)=>x>=0&&y>=0&&x<W&&y<H&&!city.buildings.has(city.key(x,y));
+  const dist=new Map(), prev=new Map(), done=new Set();
+  const k=(x,y)=>x+","+y;
+  dist.set(k(s[0],s[1]),0);
+  const open=[[0,s]];
+  const moves=[[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],
+    [1,1,Math.SQRT2],[1,-1,Math.SQRT2],[-1,1,Math.SQRT2],[-1,-1,Math.SQRT2]];
+  while(open.length){
+    let bi=0; for(let i=1;i<open.length;i++) if(open[i][0]<open[bi][0]) bi=i;
+    const [cost,cell]=open.splice(bi,1)[0], ck=k(cell[0],cell[1]);
+    if(done.has(ck)) continue; done.add(ck);
+    if(cell[0]===g[0]&&cell[1]===g[1]) break;
+    for(const [dx,dy,step] of moves){
+      const nx=cell[0]+dx, ny=cell[1]+dy;
+      if(!pass(nx,ny)) continue;
+      if(dx&&dy&&(!pass(cell[0]+dx,cell[1])||!pass(cell[0],cell[1]+dy))) continue;
+      const nc=cost+step+lambda*exposure[ny][nx], nk=k(nx,ny);
+      if(nc<(dist.get(nk)??Infinity)-1e-12){
+        dist.set(nk,nc); prev.set(nk,cell); open.push([nc,[nx,ny]]);}
+    }
+  }
+  if(!dist.has(k(g[0],g[1]))) return null;
+  const path=[g];
+  while(!(path[path.length-1][0]===s[0]&&path[path.length-1][1]===s[1]))
+    path.push(prev.get(k(path[path.length-1][0],path[path.length-1][1])));
+  path.reverse();
+  let length=0; for(let i=1;i<path.length;i++)
+    length+=Math.hypot(path[i][0]-path[i-1][0],path[i][1]-path[i-1][1]);
+  const vals=path.map(([x,y])=>exposure[y][x]);
+  const total=vals.reduce((a,b)=>a+b,0);
+  return {path,length,total,mean:total/path.length,
+    peak:Math.max(...vals),exposed:vals.filter(v=>v>0.05).length};
+}
+
+/* ---------- drawing ---------- */
+const px = c => (c+0.5)*CELL;
+function draw(now){
+  const t = Math.min(1,(now-animStart)/1400);       // route-drawing progress
+  const ease = 1-Math.pow(1-t,3);
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  // street paper + faint contour rings for the atlas feel
+  ctx.fillStyle="#f3ead2"; ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.strokeStyle="rgba(138,122,85,.20)"; ctx.lineWidth=1;
+  for(let r=90;r<900;r+=90){ctx.beginPath();
+    ctx.arc(canvas.width*0.72,canvas.height*0.3,r,0,Math.PI*2);ctx.stroke();}
+  // exposure wash
+  if(document.getElementById("showWash").checked)
+    for(let y=0;y<H;y++) for(let x=0;x<W;x++){
+      const e=exposure[y][x]; if(e<=0.02) continue;
+      ctx.fillStyle=`rgba(181,80,42,${Math.min(.55,e*.5)})`;
+      ctx.fillRect(x*CELL,y*CELL,CELL,CELL);
+    }
+  // view cones (buildings drawn next mask the occluded parts)
+  if(document.getElementById("showCones").checked)
+    for(const cam of city.cameras){
+      const a0=(cam.dir-cam.fov/2)*Math.PI/180, a1=(cam.dir+cam.fov/2)*Math.PI/180;
+      const grad=ctx.createRadialGradient(px(cam.x),px(cam.y),4,px(cam.x),px(cam.y),cam.range*CELL);
+      grad.addColorStop(0,"rgba(217,147,44,.55)"); grad.addColorStop(1,"rgba(217,147,44,.03)");
+      ctx.beginPath(); ctx.moveTo(px(cam.x),px(cam.y));
+      ctx.arc(px(cam.x),px(cam.y),cam.range*CELL,a0,a1); ctx.closePath();
+      ctx.fillStyle=grad; ctx.fill();
+      ctx.strokeStyle="rgba(181,110,30,.5)"; ctx.lineWidth=1; ctx.stroke();
+    }
+  // building blocks: ink slabs with a roof line, shade varies by position
+  for(const k of city.buildings){
+    const [x,y]=k.split(",").map(Number);
+    const shade=46+((x*7+y*13)%22);
+    ctx.fillStyle=`rgb(${shade},${shade+14},${shade+22})`;
+    ctx.fillRect(x*CELL+2,y*CELL+2,CELL-4,CELL-4);
+    ctx.strokeStyle="rgba(239,229,205,.35)"; ctx.lineWidth=1;
+    ctx.strokeRect(x*CELL+7,y*CELL+7,CELL-14,CELL-14);
+  }
+  // graticule
+  ctx.strokeStyle="rgba(138,122,85,.28)";
+  for(let x=0;x<=W;x++){ctx.beginPath();ctx.moveTo(x*CELL,0);ctx.lineTo(x*CELL,H*CELL);ctx.stroke();}
+  for(let y=0;y<=H;y++){ctx.beginPath();ctx.moveTo(0,y*CELL);ctx.lineTo(W*CELL,y*CELL);ctx.stroke();}
+  // street names along a few rows
+  if(document.getElementById("showNames").checked){
+    ctx.fillStyle="rgba(67,84,92,.75)"; ctx.font="italic 15px Georgia";
+    [2,7,12,17].forEach((row,i)=>{
+      ctx.fillText(STREET_NAMES[(seed+i*3)%STREET_NAMES.length], 14, row*CELL+16);});
+  }
+  drawRoute(shortest,ease,"#b5502a",4,[9,7]);
+  drawRoute(priv,ease,"#0e6e63",6.5,[]);
+  // cameras: brass pin + eye
+  for(const cam of city.cameras){
+    ctx.beginPath(); ctx.arc(px(cam.x),px(cam.y),8,0,Math.PI*2);
+    ctx.fillStyle="#f7efdb"; ctx.fill();
+    ctx.lineWidth=2.4; ctx.strokeStyle="#b5502a"; ctx.stroke();
+    const a=cam.dir*Math.PI/180;
+    ctx.beginPath(); ctx.arc(px(cam.x)+Math.cos(a)*3.4,px(cam.y)+Math.sin(a)*3.4,3,0,Math.PI*2);
+    ctx.fillStyle="#b5502a"; ctx.fill();
+  }
+  marker(start,"S","#0e6e63"); marker(goal,"G","#b5502a");
+}
+/* One animation generation at a time: a fresh refresh() invalidates any
+   loop still running from the previous slider position / city. */
+let animGen = 0;
+function frame(gen, now){
+  if(gen !== animGen) return;
+  draw(now);
+  if(now - animStart < 1400) requestAnimationFrame(n => frame(gen, n));
+  else requestAnimationFrame(n => travellerFrame(gen, n));
+}
+function travellerFrame(gen, now){
+  if(gen !== animGen) return;
+  draw(now);
+  drawTravellerDot(now);
+  requestAnimationFrame(n => travellerFrame(gen, n));
+}
+function drawRoute(route,progress,color,width,dash){
+  if(!route||route.path.length<2) return;
+  const totalSegs=route.path.length-1, upto=progress*totalSegs;
+  ctx.save(); ctx.lineJoin="round"; ctx.lineCap="round";
+  for(const [w,c] of [[width+4.5,"rgba(247,239,219,.9)"],[width,color]]){
+    ctx.beginPath(); ctx.lineWidth=w; ctx.strokeStyle=c; ctx.setLineDash(dash);
+    ctx.moveTo(px(route.path[0][0]),px(route.path[0][1]));
+    for(let i=1;i<route.path.length;i++){
+      if(i<=upto) ctx.lineTo(px(route.path[i][0]),px(route.path[i][1]));
+      else{const f=upto-(i-1),[ax,ay]=route.path[i-1],[bx,by]=route.path[i];
+        ctx.lineTo(px(ax+(bx-ax)*f),px(ay+(by-ay)*f)); break;}
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+function marker(cell,label,color){
+  if(!cell) return;
+  ctx.beginPath(); ctx.arc(px(cell[0]),px(cell[1]),15,0,Math.PI*2);
+  ctx.fillStyle=color; ctx.fill();
+  ctx.lineWidth=2.5; ctx.strokeStyle="#f7efdb"; ctx.stroke();
+  ctx.fillStyle="#f7efdb"; ctx.font="bold 16px Georgia";
+  ctx.textAlign="center"; ctx.textBaseline="middle";
+  ctx.fillText(label,px(cell[0]),px(cell[1])+1); ctx.textAlign="left";
+}
+function drawTravellerDot(now){
+  if(!priv||priv.path.length<2) return;
+  const cycle=((now/2600)%1), pos=cycle*(priv.path.length-1);
+  const i=Math.min(priv.path.length-2,Math.floor(pos)), f=pos-i;
+  const [ax,ay]=priv.path[i],[bx,by]=priv.path[i+1];
+  ctx.beginPath();
+  ctx.arc(px(ax+(bx-ax)*f),px(ay+(by-ay)*f),7,0,Math.PI*2);
+  ctx.fillStyle="#12947f"; ctx.fill();
+  ctx.lineWidth=2.5; ctx.strokeStyle="#f7efdb"; ctx.stroke();
+}
+
+/* ---------- stats + pareto ---------- */
+const $=id=>document.getElementById(id);
+function refresh(animate=true){
+  const lambda=parseFloat($("weight").value);
+  $("weightVal").textContent=lambda.toFixed(1);
+  $("weightLabel").textContent =
+    lambda===0?"fastest — privacy ignored":
+    lambda<1.5?"a gentle lean toward privacy":
+    lambda<4?"balanced — privacy-leaning":
+    lambda<7?"private — detours welcome":"ghost — avoid every lens";
+  shortest=findRoute(start,goal,0);
+  priv=findRoute(start,goal,lambda);
+  if(shortest&&priv){
+    const detour=100*(priv.length-shortest.length)/shortest.length;
+    const cut=shortest.total?100*(shortest.total-priv.total)/shortest.total:0;
+    $("vExposure").textContent="−"+cut.toFixed(0)+"%";
+    $("vDetour").textContent="+"+detour.toFixed(1)+"%";
+    $("sLen").textContent=shortest.length.toFixed(1);
+    $("pLen").textContent=priv.length.toFixed(1);
+    $("sExp").textContent=shortest.total.toFixed(2);
+    $("pExp").textContent=priv.total.toFixed(2);
+    $("sMean").textContent=shortest.mean.toFixed(3);
+    $("pMean").textContent=priv.mean.toFixed(3);
+    $("sCells").textContent=shortest.exposed+" / "+shortest.path.length;
+    $("pCells").textContent=priv.exposed+" / "+priv.path.length;
+    $("sPeak").textContent=shortest.peak.toFixed(2);
+    $("pPeak").textContent=priv.peak.toFixed(2);
+  }
+  drawPareto(lambda);
+  animStart=performance.now()-(animate?0:2000);
+  const gen=++animGen;
+  requestAnimationFrame(n=>frame(gen,n));
+}
+function drawPareto(current){
+  const c=$("pareto"), g=c.getContext("2d");
+  const weights=[0,0.5,1,2.5,5,10];
+  const pts=weights.map(w=>({w,r:findRoute(start,goal,w)})).filter(p=>p.r);
+  g.clearRect(0,0,c.width,c.height);
+  if(pts.length<2) return;
+  const padL=64,padR=26,padT=26,padB=52;
+  const xs=pts.map(p=>p.r.length), ys=pts.map(p=>p.r.total);
+  const x0=Math.min(...xs)*0.98,x1=Math.max(...xs)*1.02;
+  const y0=0,y1=Math.max(...ys)*1.15||1;
+  const X=v=>padL+(v-x0)/(x1-x0)*(c.width-padL-padR);
+  const Y=v=>c.height-padB-(v-y0)/(y1-y0)*(c.height-padT-padB);
+  g.strokeStyle="#8a7a55"; g.lineWidth=1.4;
+  g.beginPath(); g.moveTo(padL,padT-8); g.lineTo(padL,c.height-padB);
+  g.lineTo(c.width-padR+8,c.height-padB); g.stroke();
+  g.fillStyle="#43545c"; g.font="20px ui-monospace,monospace";
+  g.fillText("exposure",6,padT+4);
+  g.fillText("route length →",c.width-210,c.height-14);
+  g.strokeStyle="#0e6e63"; g.lineWidth=3; g.beginPath();
+  pts.forEach((p,i)=>i?g.lineTo(X(p.r.length),Y(p.r.total)):g.moveTo(X(p.r.length),Y(p.r.total)));
+  g.stroke();
+  for(const p of pts){
+    const active=Math.abs(p.w-current)<0.26;
+    g.beginPath(); g.arc(X(p.r.length),Y(p.r.total),active?11:7,0,Math.PI*2);
+    g.fillStyle=active?"#b5502a":"#f7efdb"; g.fill();
+    g.lineWidth=2.6; g.strokeStyle=active?"#b5502a":"#0e6e63"; g.stroke();
+    g.fillStyle="#1e2b33"; g.font="19px ui-monospace,monospace";
+    g.fillText("λ"+p.w,X(p.r.length)-16,Y(p.r.total)-16);
+  }
+}
+
+/* ---------- wiring ---------- */
+function newCity(s){
+  seed=s; city=generateCity(seed); computeExposure();
+  const sorted=[...city.streets].sort((a,b)=>(a[0]+a[1])-(b[0]+b[1]));
+  start=sorted[0]; goal=sorted[sorted.length-1]; clickSetsStart=true;
+  $("seedLabel").textContent="SEED "+seed;
+  $("cityName").textContent="Fictional Grid City · seed "+seed;
+  const covered=city.streets.filter(([x,y])=>exposure[y][x]>0.05).length;
+  $("coverage").textContent=
+    `${covered}/${city.streets.length} street cells watched (${(100*covered/city.streets.length).toFixed(0)}%)`;
+  refresh();
+}
+$("weight").addEventListener("input",()=>refresh(false));
+$("newCity").addEventListener("click",()=>newCity(seed+1));
+$("replay").addEventListener("click",()=>refresh(true));
+$("randomRoute").addEventListener("click",()=>{
+  const rng=mulberry32(Date.now()%100000);
+  for(let i=0;i<80;i++){
+    const a=city.streets[Math.floor(rng()*city.streets.length)];
+    const b=city.streets[Math.floor(rng()*city.streets.length)];
+    if(Math.abs(a[0]-b[0])+Math.abs(a[1]-b[1])>18){start=a;goal=b;break;}
+  }
+  refresh();
+});
+["showWash","showCones","showNames"].forEach(id=>
+  $(id).addEventListener("change",()=>refresh(false)));
+
+function cellFromEvent(ev){
+  const r=canvas.getBoundingClientRect();
+  const x=Math.floor((ev.clientX-r.left)/r.width*W);
+  const y=Math.floor((ev.clientY-r.top)/r.height*H);
+  return [x,y];
+}
+canvas.addEventListener("click",ev=>{
+  const [x,y]=cellFromEvent(ev);
+  if(city.buildings.has(city.key(x,y))) return;
+  if(clickSetsStart){start=[x,y];} else {goal=[x,y];}
+  clickSetsStart=!clickSetsStart;
+  refresh();
+});
+canvas.addEventListener("mousemove",ev=>{
+  const [x,y]=cellFromEvent(ev);
+  if(x<0||y<0||x>=W||y>=H) return;
+  const ref=String.fromCharCode(65+x)+(y+1);
+  $("readout").textContent=city.buildings.has(city.key(x,y))
+    ?`GRID ${ref} · BUILDING BLOCK`
+    :`GRID ${ref} · EXPOSURE ${exposure[y][x].toFixed(2)}`+
+     (exposure[y][x]>0.05?" · WATCHED":" · UNWATCHED");
+});
+newCity(15);
+</script>
+</body>
+</html>
